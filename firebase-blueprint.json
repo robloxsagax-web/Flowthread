@@ -1,0 +1,328 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Private user account record including role, profile details, preferences, and moderation counters.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "role": { "type": "string", "enum": ["client", "freelancer", "admin"] },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "photoURL": { "type": "string", "maxLength": 1048576 },
+        "location": { "type": "string", "maxLength": 120 },
+        "bio": { "type": "string", "maxLength": 1000 },
+        "portfolioUrl": { "type": "string", "maxLength": 500 },
+        "skills": { "type": "array", "description": "Up to 10 curated skill strings" },
+        "onboardingComplete": { "type": "boolean" },
+        "rating": { "type": "number" },
+        "ratingCount": { "type": "integer" },
+        "disputeCount": { "type": "integer" },
+        "banned": { "type": "boolean" },
+        "notificationsEnabled": { "type": "boolean" },
+        "emailNotifications": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Public non-PII profile directory entry for freelancer discovery and chat participant cards.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["client", "freelancer", "admin"] },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "photoURL": { "type": "string", "maxLength": 1048576 },
+        "location": { "type": "string", "maxLength": 120 },
+        "bio": { "type": "string", "maxLength": 1000 },
+        "portfolioUrl": { "type": "string", "maxLength": 500 },
+        "skills": { "type": "array" },
+        "rating": { "type": "number" },
+        "ratingCount": { "type": "integer" },
+        "disputeCount": { "type": "integer" },
+        "banned": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "updatedAt"]
+    },
+    "EmailDirectoryEntry": {
+      "title": "EmailDirectoryEntry",
+      "description": "Hashed email lookup entry resolving email hash to uid without exposing raw email PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "role": { "type": "string", "enum": ["client", "freelancer", "admin"] },
+        "photoURL": { "type": "string", "maxLength": 1048576 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "updatedAt"]
+    },
+    "WorkPost": {
+      "title": "WorkPost",
+      "description": "Client-posted project listing in the Work Feed.",
+      "type": "object",
+      "properties": {
+        "clientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientName": { "type": "string", "maxLength": 100 },
+        "clientPhoto": { "type": "string", "maxLength": 1048576 },
+        "title": { "type": "string", "maxLength": 160 },
+        "category": { "type": "string", "maxLength": 80 },
+        "budget": { "type": "number" },
+        "deadline": { "type": "string", "maxLength": 40 },
+        "description": { "type": "string", "maxLength": 3000 },
+        "status": { "type": "string", "enum": ["open", "linked", "closed"] },
+        "linkedThreadId": { "type": "string", "maxLength": 128 },
+        "acceptedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["clientId", "clientName", "title", "category", "budget", "deadline", "description", "status", "createdAt", "updatedAt"]
+    },
+    "Thread": {
+      "title": "Thread",
+      "description": "Real-time workspace thread linking a client and a freelancer.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 160 },
+        "clientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientName": { "type": "string", "maxLength": 100 },
+        "clientPhoto": { "type": "string", "maxLength": 1048576 },
+        "freelancerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "freelancerName": { "type": "string", "maxLength": 100 },
+        "freelancerPhoto": { "type": "string", "maxLength": 1048576 },
+        "participantIds": { "type": "array" },
+        "workPostId": { "type": "string", "maxLength": 128 },
+        "lastMessage": { "type": "string", "maxLength": 400 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "clientId", "freelancerId", "participantIds", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Real-time chat message inside a workspace thread.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string", "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 100 },
+        "senderRole": { "type": "string", "enum": ["client", "freelancer", "ai", "system"] },
+        "text": { "type": "string", "maxLength": 4000 },
+        "seenBy": { "type": "array" },
+        "edited": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderId", "senderName", "senderRole", "text", "seenBy", "createdAt", "updatedAt"]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "Milestone task inside a thread with 8-state payment and delivery lifecycle.",
+      "type": "object",
+      "properties": {
+        "threadId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "freelancerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "price": { "type": "number" },
+        "deadline": { "type": "string", "maxLength": 60 },
+        "status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "waiting_payment_details",
+            "waiting_client_confirmation",
+            "waiting_freelancer_confirmation",
+            "in_progress",
+            "delivered",
+            "completed",
+            "disputed"
+          ]
+        },
+        "clientVote": { "type": "string", "maxLength": 60 },
+        "freelancerVote": { "type": "string", "maxLength": 60 },
+        "paymentMethod": { "type": "string", "maxLength": 60 },
+        "paymentDetails": { "type": "string", "maxLength": 500 },
+        "deliveryUrl": { "type": "string", "maxLength": 500 },
+        "deliveryNotes": { "type": "string", "maxLength": 2000 },
+        "clientRated": { "type": "boolean" },
+        "freelancerRated": { "type": "boolean" },
+        "disputeReason": { "type": "string", "maxLength": 1000 },
+        "disputedBy": { "type": "string", "maxLength": 128 },
+        "disputeResolution": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["threadId", "clientId", "freelancerId", "createdBy", "title", "description", "price", "deadline", "status", "createdAt", "updatedAt"]
+    },
+    "TimelineEvent": {
+      "title": "TimelineEvent",
+      "description": "Immutable Proof-of-Work chronological log entry inside a thread.",
+      "type": "object",
+      "properties": {
+        "threadId": { "type": "string", "maxLength": 128 },
+        "actorId": { "type": "string", "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 100 },
+        "type": {
+          "type": "string",
+          "enum": [
+            "thread_created",
+            "message",
+            "task_created",
+            "payment_agreed",
+            "payment_details_submitted",
+            "payment_sent",
+            "payment_confirmed",
+            "work_delivered",
+            "task_completed",
+            "progress_update",
+            "disputed",
+            "dispute_resolved"
+          ]
+        },
+        "summary": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["threadId", "actorId", "actorName", "type", "summary", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Per-user real-time notification item.",
+      "type": "object",
+      "properties": {
+        "recipientId": { "type": "string", "maxLength": 128 },
+        "senderId": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["message", "task", "delivery", "payment", "rating", "system"] },
+        "title": { "type": "string", "maxLength": 140 },
+        "body": { "type": "string", "maxLength": 400 },
+        "threadId": { "type": "string", "maxLength": 128 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recipientId", "senderId", "type", "title", "body", "read", "createdAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Completed zero-fee manual payment verification record.",
+      "type": "object",
+      "properties": {
+        "threadId": { "type": "string", "maxLength": 128 },
+        "taskId": { "type": "string", "maxLength": 128 },
+        "taskTitle": { "type": "string", "maxLength": 160 },
+        "fromId": { "type": "string", "maxLength": 128 },
+        "fromName": { "type": "string", "maxLength": 100 },
+        "toId": { "type": "string", "maxLength": 128 },
+        "toName": { "type": "string", "maxLength": 100 },
+        "amount": { "type": "number" },
+        "platformFee": { "type": "number" },
+        "paymentMethod": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["completed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["threadId", "taskId", "taskTitle", "fromId", "toId", "amount", "platformFee", "paymentMethod", "status", "createdAt"]
+    },
+    "Rating": {
+      "title": "Rating",
+      "description": "Mutual 1-to-5 star task rating between client and freelancer.",
+      "type": "object",
+      "properties": {
+        "threadId": { "type": "string", "maxLength": 128 },
+        "taskId": { "type": "string", "maxLength": 128 },
+        "fromId": { "type": "string", "maxLength": 128 },
+        "toId": { "type": "string", "maxLength": 128 },
+        "stars": { "type": "integer" },
+        "comment": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["threadId", "taskId", "fromId", "toId", "stars", "createdAt"]
+    },
+    "Invite": {
+      "title": "Invite",
+      "description": "Referral invite tracking document for onboarding clients or freelancers.",
+      "type": "object",
+      "properties": {
+        "inviterId": { "type": "string", "maxLength": 128 },
+        "inviterName": { "type": "string", "maxLength": 100 },
+        "role": { "type": "string", "enum": ["client", "freelancer"] },
+        "acceptedBy": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["pending", "accepted"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "acceptedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["inviterId", "role", "status", "createdAt"]
+    },
+    "Feedback": {
+      "title": "Feedback",
+      "description": "User-submitted 5-star platform feedback entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 100 },
+        "rating": { "type": "integer" },
+        "title": { "type": "string", "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "rating", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Private user account documents restricted to owner or admin."
+    },
+    "/publicProfiles/{uid}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Non-PII public freelancer and client profile directory."
+    },
+    "/emailDirectory/{emailHash}": {
+      "schema": { "$ref": "#/entities/EmailDirectoryEntry" },
+      "description": "Hashed email-to-UID directory for creating threads by email without exposing PII."
+    },
+    "/workPosts/{postId}": {
+      "schema": { "$ref": "#/entities/WorkPost" },
+      "description": "Client job posts in the marketplace feed."
+    },
+    "/threads/{threadId}": {
+      "schema": { "$ref": "#/entities/Thread" },
+      "description": "Collaborative project threads between one client and one freelancer."
+    },
+    "/threads/{threadId}/messages/{msgId}": {
+      "schema": { "$ref": "#/entities/Message" },
+      "description": "Real-time chat messages inside a thread."
+    },
+    "/threads/{threadId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/Task" },
+      "description": "Milestone tasks inside a thread."
+    },
+    "/threads/{threadId}/timeline/{eventId}": {
+      "schema": { "$ref": "#/entities/TimelineEvent" },
+      "description": "Proof-of-Work activity log inside a thread."
+    },
+    "/users/{uid}/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Per-user real-time notifications."
+    },
+    "/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "Completed peer-to-peer manual payment records."
+    },
+    "/ratings/{ratingId}": {
+      "schema": { "$ref": "#/entities/Rating" },
+      "description": "Mutual task ratings."
+    },
+    "/invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/Invite" },
+      "description": "Referral invite links."
+    },
+    "/feedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/Feedback" },
+      "description": "Platform feedback submissions."
+    }
+  }
+}

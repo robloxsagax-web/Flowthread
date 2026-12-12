@@ -1,0 +1,762 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 4.1: Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Connection test probe
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // =========================================================================
+    // Phase 3: Global Primitives
+    // =========================================================================
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'mahjabeenismail5@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isNotBanned() {
+      return !exists(/databases/$(database)/documents/publicProfiles/$(request.auth.uid)) ||
+        get(/databases/$(database)/documents/publicProfiles/$(request.auth.uid)).data.banned != true;
+    }
+
+    function isStringBounded(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidStringArray(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is string);
+    }
+
+    // =========================================================================
+    // Entity Validation Blueprints (Pillar 2)
+    // =========================================================================
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'uid', 'email', 'role', 'displayName', 'photoURL', 'location', 'bio',
+          'portfolioUrl', 'skills', 'onboardingComplete', 'rating', 'ratingCount',
+          'disputeCount', 'banned', 'notificationsEnabled', 'emailNotifications',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        isStringBounded(data.email, 3, 254) &&
+        isStringBounded(data.displayName, 1, 100) &&
+        (!('role' in data) || data.role in ['client', 'freelancer', 'admin']) &&
+        (!('photoURL' in data) || isStringBounded(data.photoURL, 0, 1048576)) &&
+        (!('location' in data) || isStringBounded(data.location, 0, 120)) &&
+        (!('bio' in data) || isStringBounded(data.bio, 0, 1000)) &&
+        (!('portfolioUrl' in data) || isStringBounded(data.portfolioUrl, 0, 500)) &&
+        (!('skills' in data) || isValidStringArray(data.skills, 10)) &&
+        (!('onboardingComplete' in data) || data.onboardingComplete is bool) &&
+        (!('rating' in data) || (data.rating is number && data.rating >= 0 && data.rating <= 5)) &&
+        (!('ratingCount' in data) || (data.ratingCount is int && data.ratingCount >= 0)) &&
+        (!('disputeCount' in data) || (data.disputeCount is int && data.disputeCount >= 0)) &&
+        (!('banned' in data) || data.banned is bool) &&
+        (!('notificationsEnabled' in data) || data.notificationsEnabled is bool) &&
+        (!('emailNotifications' in data) || data.emailNotifications is bool) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPublicProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'uid', 'role', 'displayName', 'photoURL', 'location', 'bio',
+          'portfolioUrl', 'skills', 'rating', 'ratingCount', 'disputeCount',
+          'banned', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        isStringBounded(data.displayName, 1, 100) &&
+        (!('role' in data) || data.role in ['client', 'freelancer', 'admin']) &&
+        (!('photoURL' in data) || isStringBounded(data.photoURL, 0, 1048576)) &&
+        (!('location' in data) || isStringBounded(data.location, 0, 120)) &&
+        (!('bio' in data) || isStringBounded(data.bio, 0, 1000)) &&
+        (!('portfolioUrl' in data) || isStringBounded(data.portfolioUrl, 0, 500)) &&
+        (!('skills' in data) || isValidStringArray(data.skills, 10)) &&
+        (!('rating' in data) || (data.rating is number && data.rating >= 0 && data.rating <= 5)) &&
+        (!('ratingCount' in data) || (data.ratingCount is int && data.ratingCount >= 0)) &&
+        (!('disputeCount' in data) || (data.disputeCount is int && data.disputeCount >= 0)) &&
+        (!('banned' in data) || data.banned is bool) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEmailDirectory(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'role', 'photoURL', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        isStringBounded(data.displayName, 1, 100) &&
+        (!('role' in data) || data.role in ['client', 'freelancer', 'admin']) &&
+        (!('photoURL' in data) || isStringBounded(data.photoURL, 0, 1048576)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWorkPost(data) {
+      return data.keys().hasAll([
+          'clientId', 'clientName', 'title', 'category', 'budget',
+          'deadline', 'description', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'clientId', 'clientName', 'clientPhoto', 'title', 'category', 'budget',
+          'deadline', 'description', 'status', 'linkedThreadId', 'acceptedByUid',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.clientId) &&
+        isStringBounded(data.clientName, 1, 100) &&
+        (!('clientPhoto' in data) || isStringBounded(data.clientPhoto, 0, 1048576)) &&
+        isStringBounded(data.title, 3, 160) &&
+        isStringBounded(data.category, 2, 80) &&
+        data.budget is number && data.budget >= 1 && data.budget <= 1000000 &&
+        isStringBounded(data.deadline, 1, 40) &&
+        isStringBounded(data.description, 5, 3000) &&
+        data.status in ['open', 'linked', 'closed'] &&
+        (!('linkedThreadId' in data) || isStringBounded(data.linkedThreadId, 0, 128)) &&
+        (!('acceptedByUid' in data) || isStringBounded(data.acceptedByUid, 0, 128)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidThread(data) {
+      return data.keys().hasAll([
+          'title', 'clientId', 'freelancerId', 'participantIds', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'title', 'clientId', 'clientName', 'clientPhoto', 'freelancerId',
+          'freelancerName', 'freelancerPhoto', 'participantIds', 'workPostId',
+          'lastMessage', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isStringBounded(data.title, 1, 160) &&
+        isValidId(data.clientId) &&
+        isValidId(data.freelancerId) &&
+        data.clientId != data.freelancerId &&
+        isValidId(data.createdBy) &&
+        (!('clientName' in data) || isStringBounded(data.clientName, 0, 100)) &&
+        (!('clientPhoto' in data) || isStringBounded(data.clientPhoto, 0, 1048576)) &&
+        (!('freelancerName' in data) || isStringBounded(data.freelancerName, 0, 100)) &&
+        (!('freelancerPhoto' in data) || isStringBounded(data.freelancerPhoto, 0, 1048576)) &&
+        data.participantIds is list && data.participantIds.size() == 2 &&
+        data.clientId in data.participantIds &&
+        data.freelancerId in data.participantIds &&
+        (!('workPostId' in data) || isStringBounded(data.workPostId, 0, 128)) &&
+        (!('lastMessage' in data) || isStringBounded(data.lastMessage, 0, 400)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMessage(data) {
+      return data.keys().hasAll(['senderId', 'senderName', 'senderRole', 'text', 'seenBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['senderId', 'senderName', 'senderRole', 'text', 'seenBy', 'edited', 'createdAt', 'updatedAt']) &&
+        isStringBounded(data.senderId, 1, 128) &&
+        isStringBounded(data.senderName, 1, 100) &&
+        data.senderRole in ['client', 'freelancer', 'ai', 'system'] &&
+        isStringBounded(data.text, 1, 4000) &&
+        isValidStringArray(data.seenBy, 4) &&
+        (!('edited' in data) || data.edited is bool) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTask(data) {
+      return data.keys().hasAll([
+          'threadId', 'clientId', 'freelancerId', 'createdBy', 'title',
+          'description', 'price', 'deadline', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'threadId', 'clientId', 'freelancerId', 'createdBy', 'title',
+          'description', 'price', 'deadline', 'status', 'clientVote', 'freelancerVote',
+          'paymentMethod', 'paymentDetails', 'deliveryUrl', 'deliveryNotes',
+          'clientRated', 'freelancerRated', 'disputeReason', 'disputedBy',
+          'disputeResolution', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.threadId) &&
+        isValidId(data.clientId) &&
+        isValidId(data.freelancerId) &&
+        isValidId(data.createdBy) &&
+        isStringBounded(data.title, 2, 160) &&
+        isStringBounded(data.description, 1, 2000) &&
+        data.price is number && data.price >= 0 && data.price <= 1000000 &&
+        isStringBounded(data.deadline, 1, 60) &&
+        data.status in [
+          'pending', 'waiting_payment_details', 'waiting_client_confirmation',
+          'waiting_freelancer_confirmation', 'in_progress', 'delivered',
+          'completed', 'disputed'
+        ] &&
+        (!('clientVote' in data) || isStringBounded(data.clientVote, 0, 60)) &&
+        (!('freelancerVote' in data) || isStringBounded(data.freelancerVote, 0, 60)) &&
+        (!('paymentMethod' in data) || isStringBounded(data.paymentMethod, 0, 60)) &&
+        (!('paymentDetails' in data) || isStringBounded(data.paymentDetails, 0, 500)) &&
+        (!('deliveryUrl' in data) || isStringBounded(data.deliveryUrl, 0, 500)) &&
+        (!('deliveryNotes' in data) || isStringBounded(data.deliveryNotes, 0, 2000)) &&
+        (!('clientRated' in data) || data.clientRated is bool) &&
+        (!('freelancerRated' in data) || data.freelancerRated is bool) &&
+        (!('disputeReason' in data) || isStringBounded(data.disputeReason, 0, 1000)) &&
+        (!('disputedBy' in data) || isStringBounded(data.disputedBy, 0, 128)) &&
+        (!('disputeResolution' in data) || isStringBounded(data.disputeResolution, 0, 500)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTimelineEvent(data) {
+      return data.keys().hasAll(['threadId', 'actorId', 'actorName', 'type', 'summary', 'createdAt']) &&
+        data.keys().hasOnly(['threadId', 'actorId', 'actorName', 'type', 'summary', 'createdAt']) &&
+        isValidId(data.threadId) &&
+        isStringBounded(data.actorId, 1, 128) &&
+        isStringBounded(data.actorName, 1, 100) &&
+        data.type in [
+          'thread_created', 'message', 'task_created', 'payment_agreed',
+          'payment_details_submitted', 'payment_sent', 'payment_confirmed',
+          'work_delivered', 'task_completed', 'progress_update',
+          'disputed', 'dispute_resolved'
+        ] &&
+        isStringBounded(data.summary, 1, 600) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['recipientId', 'senderId', 'type', 'title', 'body', 'read', 'createdAt']) &&
+        data.keys().hasOnly(['recipientId', 'senderId', 'type', 'title', 'body', 'threadId', 'read', 'createdAt']) &&
+        isValidId(data.recipientId) &&
+        isStringBounded(data.senderId, 1, 128) &&
+        data.type in ['message', 'task', 'delivery', 'payment', 'rating', 'system'] &&
+        isStringBounded(data.title, 1, 140) &&
+        isStringBounded(data.body, 1, 400) &&
+        (!('threadId' in data) || isStringBounded(data.threadId, 0, 128)) &&
+        data.read is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll([
+          'threadId', 'taskId', 'taskTitle', 'fromId', 'toId',
+          'amount', 'platformFee', 'paymentMethod', 'status', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'threadId', 'taskId', 'taskTitle', 'fromId', 'fromName', 'toId',
+          'toName', 'amount', 'platformFee', 'paymentMethod', 'status', 'createdAt'
+        ]) &&
+        isValidId(data.threadId) &&
+        isValidId(data.taskId) &&
+        isStringBounded(data.taskTitle, 1, 160) &&
+        isValidId(data.fromId) &&
+        isValidId(data.toId) &&
+        (!('fromName' in data) || isStringBounded(data.fromName, 0, 100)) &&
+        (!('toName' in data) || isStringBounded(data.toName, 0, 100)) &&
+        data.amount is number && data.amount >= 0 && data.amount <= 1000000 &&
+        data.platformFee is number && data.platformFee == 0 &&
+        isStringBounded(data.paymentMethod, 1, 60) &&
+        data.status == 'completed' &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidRating(data) {
+      return data.keys().hasAll(['threadId', 'taskId', 'fromId', 'toId', 'stars', 'createdAt']) &&
+        data.keys().hasOnly(['threadId', 'taskId', 'fromId', 'toId', 'stars', 'comment', 'createdAt']) &&
+        isValidId(data.threadId) &&
+        isValidId(data.taskId) &&
+        isValidId(data.fromId) &&
+        isValidId(data.toId) &&
+        data.fromId != data.toId &&
+        data.stars is int && data.stars >= 1 && data.stars <= 5 &&
+        (!('comment' in data) || isStringBounded(data.comment, 0, 500)) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidInvite(data) {
+      return data.keys().hasAll(['inviterId', 'role', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['inviterId', 'inviterName', 'role', 'acceptedBy', 'status', 'createdAt', 'acceptedAt']) &&
+        isValidId(data.inviterId) &&
+        (!('inviterName' in data) || isStringBounded(data.inviterName, 0, 100)) &&
+        data.role in ['client', 'freelancer'] &&
+        (!('acceptedBy' in data) || isStringBounded(data.acceptedBy, 0, 128)) &&
+        data.status in ['pending', 'accepted'] &&
+        data.createdAt is timestamp &&
+        (!('acceptedAt' in data) || data.acceptedAt is timestamp);
+    }
+
+    function isValidFeedback(data) {
+      return data.keys().hasAll(['userId', 'rating', 'createdAt']) &&
+        data.keys().hasOnly(['userId', 'userName', 'rating', 'title', 'description', 'createdAt']) &&
+        isValidId(data.userId) &&
+        (!('userName' in data) || isStringBounded(data.userName, 0, 100)) &&
+        data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+        (!('title' in data) || isStringBounded(data.title, 0, 140)) &&
+        (!('description' in data) || isStringBounded(data.description, 0, 2000)) &&
+        data.createdAt is timestamp;
+    }
+
+    // =========================================================================
+    // Collection Rules
+    // =========================================================================
+
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list, write: if false;
+    }
+
+    // Private User PII Collection
+    match /users/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isOwner(uid) && isVerifiedUser() &&
+        isValidUser(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (!('banned' in incoming()) || incoming().banned == false) &&
+        (!('disputeCount' in incoming()) || incoming().disputeCount == 0) &&
+        (!('role' in incoming()) || incoming().role != 'admin' || isAdmin());
+
+      allow update: if isValidId(uid) && isVerifiedUser() && isValidUser(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            isOwner(uid) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'role', 'displayName', 'photoURL', 'location', 'bio',
+              'portfolioUrl', 'skills', 'onboardingComplete',
+              'notificationsEnabled', 'emailNotifications', 'updatedAt'
+            ]) &&
+            (!('role' in incoming()) || incoming().role != 'admin')
+          )
+        );
+
+      allow delete: if isValidId(uid) && (isOwner(uid) || isAdmin());
+
+      // Per-user Notifications Subcollection
+      match /notifications/{notifId} {
+        allow get: if isValidId(uid) && isValidId(notifId) && (isOwner(uid) || isAdmin());
+        allow list: if isValidId(uid) && (isOwner(uid) || isAdmin()) &&
+          resource.data.recipientId == uid;
+        allow create: if isValidId(uid) && isValidId(notifId) && isVerifiedUser() && isNotBanned() &&
+          isValidNotification(incoming()) &&
+          incoming().recipientId == uid &&
+          incoming().senderId == request.auth.uid &&
+          incoming().read == false &&
+          incoming().createdAt == request.time;
+        allow update: if isValidId(uid) && isValidId(notifId) && isVerifiedUser() &&
+          isValidNotification(incoming()) &&
+          isOwner(uid) &&
+          incoming().recipientId == existing().recipientId &&
+          incoming().senderId == existing().senderId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+        allow delete: if isValidId(uid) && isValidId(notifId) && (isOwner(uid) || isAdmin());
+      }
+    }
+
+    // Public Non-PII Profile Directory
+    match /publicProfiles/{uid} {
+      allow get: if isValidId(uid) && isSignedIn();
+      allow list: if isSignedIn() && resource.data.uid is string;
+      allow create: if isValidId(uid) && isOwner(uid) && isVerifiedUser() &&
+        isValidPublicProfile(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        (!('banned' in incoming()) || incoming().banned == false) &&
+        (!('disputeCount' in incoming()) || incoming().disputeCount == 0) &&
+        (!('role' in incoming()) || incoming().role != 'admin' || isAdmin());
+
+      allow update: if isValidId(uid) && isVerifiedUser() && isValidPublicProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            isOwner(uid) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'role', 'displayName', 'photoURL', 'location', 'bio',
+              'portfolioUrl', 'skills', 'updatedAt'
+            ]) &&
+            (!('role' in incoming()) || incoming().role != 'admin')
+          ) ||
+          (
+            // Rating increment from authenticated counterparty
+            isNotBanned() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'ratingCount', 'updatedAt']) &&
+            incoming().ratingCount == existing().ratingCount + 1
+          ) ||
+          (
+            // Dispute escalation counter (auto-ban at >= 3 disputes)
+            isNotBanned() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['disputeCount', 'banned', 'updatedAt']) &&
+            incoming().disputeCount == existing().disputeCount + 1 &&
+            incoming().banned == (incoming().disputeCount >= 3)
+          )
+        );
+
+      allow delete: if isValidId(uid) && (isOwner(uid) || isAdmin());
+    }
+
+    // Hashed Email Directory (Get-only, zero list/scraping)
+    match /emailDirectory/{emailHash} {
+      allow get: if isValidId(emailHash) && isSignedIn();
+      allow list: if false;
+      allow create, update: if isValidId(emailHash) && isVerifiedUser() &&
+        isValidEmailDirectory(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        (!('role' in incoming()) || incoming().role != 'admin' || isAdmin());
+      allow delete: if isValidId(emailHash) && isVerifiedUser() &&
+        (existing().uid == request.auth.uid || isAdmin());
+    }
+
+    // Client Project Listings
+    match /workPosts/{postId} {
+      allow get: if isValidId(postId) && isSignedIn();
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.status == 'open' ||
+        resource.data.clientId == request.auth.uid ||
+        resource.data.acceptedByUid == request.auth.uid
+      );
+      allow create: if isValidId(postId) && isVerifiedUser() && isNotBanned() &&
+        isValidWorkPost(incoming()) &&
+        incoming().clientId == request.auth.uid &&
+        incoming().status == 'open' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(postId) && isVerifiedUser() && isNotBanned() &&
+        isValidWorkPost(incoming()) &&
+        incoming().clientId == existing().clientId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            existing().clientId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'budget', 'deadline', 'description', 'status', 'updatedAt'])
+          ) ||
+          (
+            existing().status == 'open' &&
+            incoming().status == 'linked' &&
+            incoming().acceptedByUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'linkedThreadId', 'acceptedByUid', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(postId) && isVerifiedUser() &&
+        (existing().clientId == request.auth.uid || isAdmin());
+    }
+
+    // Collaborative Threads & Subcollections (Master Gate)
+    match /threads/{threadId} {
+      function isThreadParticipant() {
+        return isSignedIn() && request.auth.uid in existing().participantIds;
+      }
+
+      allow get: if isValidId(threadId) && (isThreadParticipant() || isAdmin());
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        request.auth.uid in resource.data.participantIds
+      );
+      allow create: if isValidId(threadId) && isVerifiedUser() && isNotBanned() &&
+        isValidThread(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        request.auth.uid in incoming().participantIds &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(threadId) && isVerifiedUser() && isNotBanned() &&
+        isValidThread(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().clientId == existing().clientId &&
+        incoming().freelancerId == existing().freelancerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            request.auth.uid in existing().participantIds &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'updatedAt', 'title'])
+          )
+        );
+      allow delete: if isValidId(threadId) && isVerifiedUser() &&
+        (request.auth.uid in existing().participantIds || isAdmin());
+
+      // Subcollection: Messages
+      match /messages/{msgId} {
+        function parentThread() {
+          return get(/databases/$(database)/documents/threads/$(threadId)).data;
+        }
+        function isMemberOfThread() {
+          return isSignedIn() && request.auth.uid in parentThread().participantIds;
+        }
+
+        allow get: if isValidId(threadId) && isValidId(msgId) && (isMemberOfThread() || isAdmin());
+        allow list: if isValidId(threadId) && (isMemberOfThread() || isAdmin()) &&
+          resource.data.senderId is string;
+        allow create: if isValidId(threadId) && isValidId(msgId) && isVerifiedUser() && isNotBanned() &&
+          isValidMessage(incoming()) &&
+          isMemberOfThread() &&
+          (incoming().senderId == request.auth.uid || (incoming().senderRole == 'ai' && incoming().senderId == 'flow-ai')) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(threadId) && isValidId(msgId) && isVerifiedUser() && isNotBanned() &&
+          isValidMessage(incoming()) &&
+          isMemberOfThread() &&
+          incoming().senderId == existing().senderId &&
+          incoming().senderRole == existing().senderRole &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            isAdmin() ||
+            (
+              existing().senderId == request.auth.uid &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['text', 'edited', 'updatedAt'])
+            ) ||
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly(['seenBy', 'updatedAt'])
+            )
+          );
+        allow delete: if isValidId(threadId) && isValidId(msgId) && isVerifiedUser() &&
+          isMemberOfThread() && (existing().senderId == request.auth.uid || isAdmin());
+      }
+
+      // Subcollection: Tasks / Milestones
+      match /tasks/{taskId} {
+        function parentThread() {
+          return get(/databases/$(database)/documents/threads/$(threadId)).data;
+        }
+        function isMemberOfThread() {
+          return isSignedIn() && request.auth.uid in parentThread().participantIds;
+        }
+
+        allow get: if isValidId(threadId) && isValidId(taskId) && (isMemberOfThread() || isAdmin());
+        allow list: if isValidId(threadId) && (isMemberOfThread() || isAdmin()) &&
+          resource.data.threadId == threadId;
+        allow create: if isValidId(threadId) && isValidId(taskId) && isVerifiedUser() && isNotBanned() &&
+          isValidTask(incoming()) &&
+          isMemberOfThread() &&
+          incoming().threadId == threadId &&
+          incoming().createdBy == request.auth.uid &&
+          incoming().clientId == parentThread().clientId &&
+          incoming().freelancerId == parentThread().freelancerId &&
+          incoming().status == 'pending' &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isValidId(threadId) && isValidId(taskId) && isVerifiedUser() && isNotBanned() &&
+          isValidTask(incoming()) &&
+          incoming().threadId == existing().threadId &&
+          incoming().clientId == existing().clientId &&
+          incoming().freelancerId == existing().freelancerId &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            isAdmin() ||
+            (
+              isMemberOfThread() &&
+              existing().status != 'completed' && (
+                // Vote payment method (pending -> pending or waiting_payment_details)
+                (
+                  existing().status == 'pending' &&
+                  request.auth.uid == existing().clientId &&
+                  incoming().diff(existing()).affectedKeys().hasOnly(['clientVote', 'paymentMethod', 'status', 'updatedAt']) &&
+                  (
+                    incoming().status == 'pending' ||
+                    (incoming().status == 'waiting_payment_details' && 'freelancerVote' in existing() && incoming().clientVote == existing().freelancerVote && incoming().paymentMethod == incoming().clientVote)
+                  )
+                ) ||
+                (
+                  existing().status == 'pending' &&
+                  request.auth.uid == existing().freelancerId &&
+                  incoming().diff(existing()).affectedKeys().hasOnly(['freelancerVote', 'paymentMethod', 'status', 'updatedAt']) &&
+                  (
+                    incoming().status == 'pending' ||
+                    (incoming().status == 'waiting_payment_details' && 'clientVote' in existing() && incoming().freelancerVote == existing().clientVote && incoming().paymentMethod == incoming().freelancerVote)
+                  )
+                ) ||
+                // Freelancer submits payment details
+                (
+                  existing().status == 'waiting_payment_details' &&
+                  request.auth.uid == existing().freelancerId &&
+                  incoming().status == 'waiting_client_confirmation' &&
+                  incoming().diff(existing()).affectedKeys().hasOnly(['paymentDetails', 'status', 'updatedAt'])
+                ) ||
+                // Client confirms payment sent
+                (
+                  existing().status == 'waiting_client_confirmation' &&
+                  request.auth.uid == existing().clientId &&
+                  incoming().status == 'waiting_freelancer_confirmation' &&
+                  incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                ) ||
+                // Freelancer confirms payment received OR opens dispute
+                (
+                  existing().status == 'waiting_freelancer_confirmation' &&
+                  request.auth.uid == existing().freelancerId &&
+                  incoming().status in ['in_progress', 'disputed'] &&
+                  incoming().diff(existing()).affectedKeys().hasOnly(['status', 'disputeReason', 'disputedBy', 'updatedAt'])
+                ) ||
+                // Freelancer delivers work
+                (
+                  existing().status == 'in_progress' &&
+                  request.auth.uid == existing().freelancerId &&
+                  incoming().status == 'delivered' &&
+                  incoming().diff(existing()).affectedKeys().hasOnly(['deliveryUrl', 'deliveryNotes', 'status', 'updatedAt'])
+                ) ||
+                // Client approves delivery or opens dispute
+                (
+                  existing().status == 'delivered' &&
+                  request.auth.uid == existing().clientId &&
+                  incoming().status in ['completed', 'disputed'] &&
+                  incoming().diff(existing()).affectedKeys().hasOnly(['status', 'disputeReason', 'disputedBy', 'updatedAt'])
+                )
+              )
+            ) ||
+            // Mutual ratings after completion
+            (
+              isMemberOfThread() &&
+              existing().status == 'completed' &&
+              (
+                (request.auth.uid == existing().clientId && incoming().diff(existing()).affectedKeys().hasOnly(['clientRated', 'updatedAt'])) ||
+                (request.auth.uid == existing().freelancerId && incoming().diff(existing()).affectedKeys().hasOnly(['freelancerRated', 'updatedAt']))
+              )
+            )
+          );
+
+        allow delete: if isValidId(threadId) && isValidId(taskId) && isVerifiedUser() &&
+          isMemberOfThread() && (
+            isAdmin() ||
+            (existing().createdBy == request.auth.uid && existing().status == 'pending')
+          );
+      }
+
+      // Subcollection: Proof-of-Work Timeline
+      match /timeline/{eventId} {
+        function parentThread() {
+          return get(/databases/$(database)/documents/threads/$(threadId)).data;
+        }
+        function isMemberOfThread() {
+          return isSignedIn() && request.auth.uid in parentThread().participantIds;
+        }
+
+        allow get: if isValidId(threadId) && isValidId(eventId) && (isMemberOfThread() || isAdmin());
+        allow list: if isValidId(threadId) && (isMemberOfThread() || isAdmin()) &&
+          resource.data.threadId == threadId;
+        allow create: if isValidId(threadId) && isValidId(eventId) && isVerifiedUser() && isNotBanned() &&
+          isValidTimelineEvent(incoming()) &&
+          isMemberOfThread() &&
+          incoming().threadId == threadId &&
+          incoming().actorId == request.auth.uid &&
+          incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(threadId) && isValidId(eventId) && isVerifiedUser() &&
+          (existing().actorId == request.auth.uid || isAdmin());
+      }
+    }
+
+    // CollectionGroup query support for Admin Tasks & Disputes views
+    match /{path=**}/tasks/{taskId} {
+      allow list, get: if isAdmin() || (
+        isSignedIn() && (
+          request.auth.uid == resource.data.clientId ||
+          request.auth.uid == resource.data.freelancerId
+        )
+      );
+    }
+
+    // CollectionGroup query support for user Activity Stream & Clear Activity
+    match /{path=**}/timeline/{eventId} {
+      allow list, get: if isAdmin() || (
+        isSignedIn() && resource.data.actorId == request.auth.uid
+      );
+    }
+
+    // Completed Manual Payment Transactions
+    match /transactions/{txId} {
+      allow get: if isValidId(txId) && isSignedIn() && (
+        isAdmin() ||
+        resource.data.fromId == request.auth.uid ||
+        resource.data.toId == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.fromId == request.auth.uid ||
+        resource.data.toId == request.auth.uid
+      );
+      allow create: if isValidId(txId) && isVerifiedUser() && isNotBanned() &&
+        isValidTransaction(incoming()) &&
+        (incoming().toId == request.auth.uid || isAdmin()) &&
+        incoming().createdAt == request.time;
+      allow update, delete: if isAdmin();
+    }
+
+    // Mutual 1-5 Star Task Ratings
+    match /ratings/{ratingId} {
+      allow get: if isValidId(ratingId) && isSignedIn();
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.fromId == request.auth.uid ||
+        resource.data.toId == request.auth.uid
+      );
+      allow create: if isValidId(ratingId) && isVerifiedUser() && isNotBanned() &&
+        isValidRating(incoming()) &&
+        incoming().fromId == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update, delete: if isAdmin();
+    }
+
+    // Client / Freelancer Referral Invites
+    match /invites/{inviteId} {
+      allow get: if isValidId(inviteId) && isSignedIn();
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.inviterId == request.auth.uid ||
+        resource.data.acceptedBy == request.auth.uid
+      );
+      allow create: if isValidId(inviteId) && isVerifiedUser() && isNotBanned() &&
+        isValidInvite(incoming()) &&
+        incoming().inviterId == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(inviteId) && isVerifiedUser() && isNotBanned() &&
+        isValidInvite(incoming()) &&
+        existing().status == 'pending' &&
+        incoming().status == 'accepted' &&
+        incoming().acceptedBy == request.auth.uid &&
+        incoming().acceptedAt == request.time &&
+        incoming().inviterId == existing().inviterId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['acceptedBy', 'status', 'acceptedAt']);
+      allow delete: if isValidId(inviteId) && (existing().inviterId == request.auth.uid || isAdmin());
+    }
+
+    // Platform Feedback
+    match /feedback/{feedbackId} {
+      allow get: if isValidId(feedbackId) && (isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(feedbackId) && isVerifiedUser() &&
+        isValidFeedback(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update, delete: if isAdmin();
+    }
+  }
+}

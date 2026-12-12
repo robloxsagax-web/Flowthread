@@ -1,0 +1,6 @@
+{
+  "name": "FlowThread",
+  "description": "AI-powered freelance collaboration, chat-to-task milestone engine, proof-of-work timeline, and zero-fee payment tracking platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
